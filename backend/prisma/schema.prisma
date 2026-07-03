@@ -1,0 +1,181 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  CITIZEN
+  VOLUNTEER
+  GOVT_OFFICER
+  DISTRICT_COLLECTOR
+  POLICE
+  FIRE_DEPARTMENT
+  AMBULANCE
+  NGO
+  HOSPITAL_STAFF
+  SHELTER_MANAGER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum IncidentStatus {
+  SUBMITTED
+  VERIFYING
+  VERIFIED
+  DISPATCHED
+  RESOLVED
+  DUPLICATE
+}
+
+enum ResourceStatus {
+  AVAILABLE
+  RESERVED
+  DISPATCHED
+  CONSUMED
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  DISPATCHED
+  DELIVERED
+  REJECTED
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  password     String
+  name         String
+  phone        String?
+  role         Role          @default(CITIZEN)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  reports      IncidentReport[]
+  requests     ResourceRequest[]
+  auditLogs    AuditLog[]
+  sessions     DeviceSession[]
+}
+
+model DeviceSession {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  device    String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
+
+model IncidentReport {
+  id             String         @id @default(uuid())
+  title          String
+  description    String
+  category       String         // FLOOD, FIRE, ACCIDENT, COLLAPSED_BUILDING, ROAD_DAMAGE, MEDICAL
+  severity       String         // LOW, MEDIUM, HIGH, CRITICAL
+  status         IncidentStatus @default(SUBMITTED)
+  latitude       Float
+  longitude      Float
+  mediaUrl       String?
+  aiSeverity     String?
+  aiClassification String?      // Detected labels: "Flood water, submerged cars"
+  isDuplicate    Boolean        @default(false)
+  reporterId     String?
+  reporter       User?          @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model Resource {
+  id          String         @id @default(uuid())
+  name        String         // Food, Water, Medicine, Tents, Helicopters
+  category    String         // FOOD, WATER, MEDICAL, LOGISTICS, SHELTER
+  quantity    Int
+  latitude    Float
+  longitude   Float
+  status      ResourceStatus @default(AVAILABLE)
+  expiry      DateTime?
+  supplier    String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  dispatches  ResourceRequest[]
+}
+
+model ResourceRequest {
+  id              String        @id @default(uuid())
+  resourceId      String
+  resource        Resource      @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  quantity        Int
+  requestedById   String
+  requestedBy     User          @relation(fields: [requestedById], references: [id])
+  targetLatitude  Float
+  targetLongitude Float
+  status          RequestStatus @default(PENDING)
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model Shelter {
+  id                String   @id @default(uuid())
+  name              String
+  latitude          Float
+  longitude         Float
+  capacity          Int
+  occupied          Int      @default(0)
+  foodStock         String   // HIGH, MEDIUM, LOW
+  waterStock        String   // HIGH, MEDIUM, LOW
+  hasDoctors        Boolean  @default(false)
+  hasBeds           Boolean  @default(true)
+  isWomenFriendly   Boolean  @default(true)
+  isChildrenFriendly Boolean  @default(true)
+  isPetFriendly     Boolean  @default(false)
+  isAccessible      Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Hospital {
+  id            String   @id @default(uuid())
+  name          String
+  latitude      Float
+  longitude     Float
+  totalBeds     Int
+  availableBeds Int
+  icuBeds       Int
+  availableIcu  Int
+  ventilators   Int
+  hasAmbulance  Boolean  @default(true)
+  phone         String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model DisasterPrediction {
+  id                 String   @id @default(uuid())
+  type               String   // FLOOD, FIRE, CYCLONE, EARTHQUAKE, LANDSLIDE
+  latitude           Float
+  longitude          Float
+  boundaryJson       String?  // JSON string of affected polygon/boundary path
+  confidenceScore    Float    // 0.0 to 1.0
+  affectedPopulation Int
+  economicLoss       Float    // in USD Millions
+  expectedTimeline   String   // "2 hours", "12-24 hours"
+  evacuationSuggestion String
+  aiExplanation      String
+  createdAt          DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // e.g., "USER_LOGIN", "DISPATCH_RESOURCE", "DELETE_REPORT"
+  details   String
+  ipAddress String?
+  createdAt DateTime @default(now())
+}

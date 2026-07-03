@@ -1,0 +1,56 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: disaster-x-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: disaster_x_secure_pass_999
+      POSTGRES_DB: disaster_x_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: disaster-x-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: disaster-x-backend
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - DATABASE_URL=postgresql://postgres:disaster_x_secure_pass_999@postgres:5432/disaster_x_db?schema=public
+      - JWT_SECRET=disaster_x_secret_key_123_abc
+      - FASTAPI_URL=http://ai_microservice:8000
+    depends_on:
+      - postgres
+      - redis
+
+  ai_microservice:
+    build:
+      context: ./ai_microservice
+      dockerfile: Dockerfile
+    container_name: disaster-x-ai-service
+    restart: always
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+
+volumes:
+  postgres_data:
+  redis_data:
